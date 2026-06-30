@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cron Visualizer — decode a Spring @Scheduled cron &amp; see the next fire times</title>
+<meta name="description" content="Type a Spring @Scheduled 6-field cron expression and instantly see a plain-English description, a field-by-field breakdown, and the next 10 times it will fire. Runs in your browser." />
+<style>
+  :root{
+    --bg:#0d0a0e; --bg2:#130d14; --card:#19121b; --card2:#221823;
+    --line:#332338; --ink:#f3eaf4; --mut:#b196b6; --dim:#7c6480;
+    --rose:#fb7185; --rose2:#e11d48; --rosel:#fda4af;
+    --green:#34d399; --blue:#60a5fa; --amber:#fbbf24; --cyan:#22d3ee;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{background:radial-gradient(1100px 560px at 82% -10%,#2c1226 0%,var(--bg) 55%);color:var(--ink);
+       font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+  a{color:var(--rosel);text-decoration:none} a:hover{text-decoration:underline}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .wrap{max-width:1060px;margin:0 auto;padding:26px 20px 60px}
+  header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  h1{font-size:25px;margin:0;letter-spacing:-.4px;display:flex;align-items:center;gap:10px}
+  h1 .k{color:var(--rose)}
+  .sub{color:var(--mut);margin:7px 0 0;max-width:760px}
+  .gh{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;font-size:13px;white-space:nowrap}
+  .gh:hover{border-color:var(--rose2);text-decoration:none}
+
+  .inwrap{margin-top:22px}
+  .pre{color:var(--dim);font-size:13px;margin-bottom:6px}
+  #cron{width:100%;background:#0b070c;border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--ink);
+        font-family:ui-monospace,Menlo,Consolas,monospace;font-size:20px;letter-spacing:1px}
+  #cron:focus{outline:0;border-color:var(--rose2);box-shadow:0 0 0 1px var(--rose2)}
+  .err{color:var(--rose);font-size:13px;margin-top:8px;min-height:18px;font-family:ui-monospace,monospace}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}
+  .ex{border:1px solid var(--line);background:var(--card2);color:var(--mut);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px}
+  .ex:hover{border-color:var(--rose2);color:var(--ink)}
+  .ex .c{font-family:ui-monospace,monospace;color:var(--rosel)}
+
+  .desc{margin-top:16px;background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .desc .big{font-size:18px;font-weight:700}
+  .fields{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:14px}
+  @media(max-width:640px){.fields{grid-template-columns:repeat(3,1fr)}}
+  .fld{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;text-align:center}
+  .fld .v{font-family:ui-monospace,monospace;font-weight:800;font-size:15px;color:var(--rosel)}
+  .fld .l{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin-top:3px}
+  .fld .m{font-size:11px;color:var(--mut);margin-top:4px}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+  .panel{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:14px;padding:16px}
+  .panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--mut);margin:0 0 12px}
+  .fire{list-style:none;margin:0;padding:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  .fire li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #1c1320}
+  .fire .when{color:var(--ink)} .fire .rel{color:var(--mut);font-size:12px}
+  .fire li.next{color:var(--rosel)} .fire li.next .rel{color:var(--rosel)}
+  pre{background:#0b070c;border:1px solid var(--line);border-radius:10px;padding:13px 14px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.6;margin:0;white-space:pre-wrap}
+  .an{color:#60a5fa} .st{color:#34d399} .kw{color:#c084fc}
+  footer{margin-top:34px;color:var(--dim);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1><span class="k">&#9200;</span> Cron Visualizer</h1>
+      <p class="sub">Type a Spring <code>@Scheduled</code> cron expression and instantly see what it means, a <b>field-by-field breakdown</b>, and the <b>next 10 times it will fire</b>. Spring's 6-field format: <span class="mono">second minute hour day-of-month month day-of-week</span>.</p>
+    </div>
+    <a class="gh" id="ghlink" href="https://github.com/dev48v/cron-visualizer" target="_blank" rel="noopener">&#9733; Star on GitHub</a>
+  </header>
+
+  <div class="inwrap">
+    <div class="pre mono">@Scheduled(cron = "<span style="color:var(--rosel)">…</span>")</div>
+    <input id="cron" spellcheck="false" value="0 0 9 * * MON-FRI" />
+    <div class="err" id="err"></div>
+    <div class="presets" id="presets"></div>
+  </div>
+
+  <div class="desc">
+    <div class="big" id="english">…</div>
+    <div class="fields" id="fields"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>Next 10 fire times</h2>
+      <ul class="fire" id="fire"></ul>
+    </div>
+    <div class="panel">
+      <h2>In your Spring app</h2>
+      <pre id="snippet"></pre>
+      <p style="color:var(--mut);font-size:12.5px;margin:12px 0 0">Times are computed in <b id="tz">your local timezone</b>, matching how Spring evaluates cron against the server clock (set <code>zone</code> on <code>@Scheduled</code> to change it).</p>
+    </div>
+  </div>
+  <footer>Spring 6-field cron (<span class="mono">sec min hour dom month dow</span>). Supports * ? , - / and names (JAN-DEC, MON-SUN, 0-7 with 0/7=Sun). MIT.</footer>
+</div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const MON={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+const DOW={SUN:0,MON:1,TUE:2,WED:3,THU:4,FRI:5,SAT:6};
+const MONN=["","January","February","March","April","May","June","July","August","September","October","November","December"];
+const DOWN=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+
+function parseField(raw, min, max, names){
+  let e=raw.toUpperCase();
+  if(names) for(const k in names) e=e.replaceAll(k, names[k]);
+  const set=new Set();
+  const add=(a,b,step)=>{ for(let i=a;i<=b;i+=step) set.add(i); };
+  for(const part of e.split(",")){
+    let p=part.trim();
+    if(p==="*"||p==="?"){ add(min,max,1); continue; }
+    let step=1, body=p;
+    if(p.includes("/")){ const [b,s]=p.split("/"); body=b; step=parseInt(s,10); if(!(step>0)) throw "bad step in '"+part+"'"; }
+    if(body==="*"||body==="?"){ add(min,max,step); continue; }
+    if(body.includes("-")){ const [a,b]=body.split("-").map(Number); if(isNaN(a)||isNaN(b)) throw "bad range '"+part+"'"; add(a,b,step); continue; }
+    const n=Number(body); if(isNaN(n)) throw "unrecognized '"+part+"'";
+    if(step>1) add(n,max,step); else set.add(n);
+  }
+  // normalize dow 7 -> 0 (Sunday) — ONLY for the day-of-week field
+  if(names===DOW){
+    for(const v of set){ if(v<0||v>7) throw "value "+v+" out of range 0-7"; }
+    if(set.has(7)){ set.delete(7); set.add(0); }
+  } else {
+    for(const v of set){ if(v<min||v>max) throw "value "+v+" out of range "+min+"-"+max; }
+  }
+  return set;
+}
+
+function parse(expr){
+  const parts=expr.trim().split(/\s+/);
+  if(parts.length!==6) throw "need exactly 6 fields (got "+parts.length+"): second minute hour day-of-month month day-of-week";
+  const sec=parseField(parts[0],0,59);
+  const min=parseField(parts[1],0,59);
+  const hour=parseField(parts[2],0,23);
+  const dom=parseField(parts[3],1,31);
+  const month=parseField(parts[4],1,12,MON);
+  const dow=parseField(parts[5],0,6,DOW);
+  const restricted={dom: parts[3]!=="*"&&parts[3]!=="?", dow: parts[5]!=="*"&&parts[5]!=="?"};
+  return {sets:{sec,min,hour,dom,month,dow}, restricted, raw:parts};
+}
+
+function nextFire(p, from){
+  const {sets,restricted}=p;
+  let t=new Date(from.getTime()+1000); t.setMilliseconds(0);
+  for(let i=0;i<800000;i++){
+    if(!sets.month.has(t.getMonth()+1)){ t.setMonth(t.getMonth()+1,1); t.setHours(0,0,0,0); continue; }
+    const domOk=sets.dom.has(t.getDate()), dowOk=sets.dow.has(t.getDay());
+    const dayOk = (restricted.dom&&restricted.dow) ? (domOk||dowOk) : (domOk&&dowOk);
+    if(!dayOk){ t.setDate(t.getDate()+1); t.setHours(0,0,0,0); continue; }
+    if(!sets.hour.has(t.getHours())){ t.setHours(t.getHours()+1,0,0,0); continue; }
+    if(!sets.min.has(t.getMinutes())){ t.setMinutes(t.getMinutes()+1,0,0); continue; }
+    if(!sets.sec.has(t.getSeconds())){ t.setSeconds(t.getSeconds()+1,0); continue; }
+    return new Date(t);
+  }
+  return null;
+}
+
+function descField(raw, unit){
+  const r=raw.toUpperCase();
+  if(r==="*"||r==="?") return "every "+unit;
+  if(r.includes("/")){ const [b,s]=r.split("/"); return "every "+s+" "+unit+(b==="*"||b==="0"?"":" starting at "+b); }
+  if(r.includes(",")) return unit+"s "+raw;
+  if(r.includes("-")) return unit+" "+raw;
+  return unit+" "+raw;
+}
+function english(p){
+  const [s,mi,h,dom,mo,dow]=p.raw;
+  // common headline cases
+  const single=x=>!/[*?,/-]/.test(x);
+  let parts=[];
+  if(single(s)&&single(mi)&&single(h)){ parts.push("At "+pad(h)+":"+pad(mi)+(s!=="0"?":"+pad(s):"")); }
+  else { parts.push(cap(descField(s,"second"))); parts.push(descField(mi,"minute")); parts.push(descField(h,"hour")); }
+  if(!(dom==="*"||dom==="?")) parts.push("on day-of-month "+dom);
+  if(!(mo==="*"||mo==="?")) parts.push("in "+monthName(mo));
+  if(!(dow==="*"||dow==="?")) parts.push(dowName(dow));
+  return parts.join(", ").replace(/, ([a-z])/g," $1");
+}
+function pad(x){ return String(x).padStart(2,"0"); }
+function cap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+function monthName(r){ const u=r.toUpperCase(); if(MON[u])return MONN[MON[u]]; const n=Number(r); return MONN[n]||r; }
+function dowName(r){ let u=r.toUpperCase(); for(const k in DOW)u=u.replaceAll(k,DOW[k]); if(u.includes("-")){const[a,b]=u.split("-").map(Number);return DOWN[a%7]+" through "+DOWN[b%7];} const n=Number(u); return !isNaN(n)?"on "+DOWN[n%7]:"on "+r; }
+
+const FNAMES=["second","minute","hour","day-of-month","month","day-of-week"];
+const FUNIT=["second","minute","hour","day","month",""];
+function renderFields(p){
+  const f=$("#fields"); f.innerHTML="";
+  p.raw.forEach((v,i)=>{
+    let m;
+    if(i===4) m = (v==="*"||v==="?")?"every month":monthName(v);
+    else if(i===5) m = (v==="*"||v==="?")?"every day":dowName(v).replace(/^on /,"");
+    else m = descField(v,FUNIT[i]);
+    f.insertAdjacentHTML("beforeend",`<div class="fld"><div class="v">${v}</div><div class="l">${FNAMES[i]}</div><div class="m">${m}</div></div>`);
+  });
+}
+function relTime(d, base){
+  let s=Math.round((d-base)/1000); if(s<0)return"";
+  if(s<60)return"in "+s+"s"; if(s<3600)return"in "+Math.round(s/60)+"m";
+  if(s<86400)return"in "+Math.round(s/3600)+"h"; return"in "+Math.round(s/86400)+"d";
+}
+const DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function fmt(d){ return DAYS[d.getDay()]+" "+pad(d.getDate())+" "+MONN[d.getMonth()+1].slice(0,3)+" "+d.getFullYear()+"  "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds()); }
+
+function run(){
+  const expr=$("#cron").value; const err=$("#err");
+  let p;
+  try{ p=parse(expr); }catch(e){ err.textContent="⚠ "+e; $("#fire").innerHTML=""; $("#english").textContent="—"; $("#fields").innerHTML=""; return; }
+  err.textContent="";
+  $("#english").textContent=english(p);
+  renderFields(p);
+  // next 10
+  const now=new Date(); let cur=now; const fire=$("#fire"); fire.innerHTML="";
+  for(let i=0;i<10;i++){ const nx=nextFire(p,cur); if(!nx){ fire.insertAdjacentHTML("beforeend",`<li><span class="when">no upcoming fire within search window</span></li>`); break; }
+    fire.insertAdjacentHTML("beforeend",`<li class="${i===0?'next':''}"><span class="when">${fmt(nx)}</span><span class="rel">${relTime(nx,now)}</span></li>`);
+    cur=nx; }
+  $("#snippet").innerHTML=`<span class="an">@Scheduled</span>(cron = <span class="st">"${expr}"</span>)\n<span class="kw">public void</span> task() { … }`;
+}
+
+const PRESETS=[
+  ["every 30s","*/30 * * * * *"],["every minute","0 * * * * *"],["top of every hour","0 0 * * * *"],
+  ["9am Mon–Fri","0 0 9 * * MON-FRI"],["10:15 daily","0 15 10 * * *"],["midnight 1st","0 0 0 1 * *"],
+  ["every 15 min","0 */15 * * * *"],["Sat & Sun 8am","0 0 8 * * SAT,SUN"],["noon last quarter","0 0 12 * JAN,APR,JUL,OCT *"],
+];
+const pe=$("#presets");
+PRESETS.forEach(([l,c])=>{ const b=document.createElement("button"); b.className="ex"; b.innerHTML=`${l} · <span class="c">${c}</span>`; b.onclick=()=>{ $("#cron").value=c; run(); }; pe.appendChild(b); });
+$("#cron").addEventListener("input",run);
+try{ $("#tz").textContent=Intl.DateTimeFormat().resolvedOptions().timeZone||"your local timezone"; }catch(e){}
+document.getElementById("ghlink").href="https://github.com/dev48v/cron-visualizer";
+run();
+</script>
+</body>
+</html>
